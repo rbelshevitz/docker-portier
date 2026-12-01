@@ -165,6 +165,28 @@ var rootCmd = &cobra.Command{
 
 func init() {
 	rootCmd.Flags().BoolVarP(&showVersion, "version", "V", false, "Print version and author")
+	rootCmd.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
+		out := cmd.OutOrStdout()
+		fmt.Fprintln(out, "Portable Docker Compose deployment archives.")
+		fmt.Fprintln(out, "Author: Roman Belshevitz")
+		fmt.Fprintln(out, "\nUsage:\n  docker-portier COMMAND [flags]")
+		fmt.Fprintln(out, "\nTypical workflow:")
+		fmt.Fprintln(out, "  docker-portier now")
+		fmt.Fprintln(out, "  docker-portier plan PROJECT")
+		fmt.Fprintln(out, "  docker-portier export PROJECT --project-dir DIR -o ARCHIVE")
+		fmt.Fprintln(out, "  docker-portier verify ARCHIVE")
+		fmt.Fprintln(out, "  docker-portier import ARCHIVE --target DIR")
+		fmt.Fprintln(out, "\nCommands:")
+		for _, child := range cmd.Commands() {
+			if !child.IsAvailableCommand() || child.Name() == "completion" || child.Name() == "help" {
+				continue
+			}
+			fmt.Fprintf(out, "  %-10s %s\n", child.Name(), child.Short)
+		}
+		fmt.Fprintln(out, "\nFlags:")
+		fmt.Fprint(out, cmd.LocalNonPersistentFlags().FlagUsages())
+		fmt.Fprintln(out, "\nUse \"docker-portier COMMAND --help\" for command details.")
+	})
 }
 
 type nowOptions struct {
@@ -1850,7 +1872,7 @@ func findComposeFile(dir string) (string, error) {
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("no Compose file found in %s", dir)
+	return "", fmt.Errorf("no Compose file found in %s; pass --project-dir with the Compose project path", dir)
 }
 
 func compose(ctx context.Context, dir, project string, args ...string) error {

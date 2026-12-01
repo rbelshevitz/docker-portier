@@ -43,6 +43,23 @@ docker-portier import myapp.portier.tar.zst
 מחדל. השתמשו ב־`--target` כדי לבחור תיקיית יעד וב־`--no-start` כדי לבצע שחזור
 מוכן להפעלה בלי להפעיל את השירותים.
 
+### קובצי Compose נדרשים עבור export
+
+`export` מיועד בכוונה לפריסות Compose ודורש את קובצי הפרויקט המקוריים. כך
+Portier יכול לשמור build context, קובצי env, profiles, הגדרות mounts ומשאבים
+חיצוניים. קבוצה של containers פועלים ללא פרויקט Compose המקורי אינה ניתנת
+לייצוא אמין כפריסת Portier מלאה.
+
+Portier משתמש בשני המקורות: קובצי Compose מתארים את הפריסה המיועדת, ואילו
+Docker daemon מספק את מצב ההרצה בפועל — containers, images, volumes, mounts,
+רשתות ומטא־דאטה של Docker. תיקיית הפרויקט לבדה אינה מספיקה, וגם ה־runtime של
+Docker לבדו אינו מספיק.
+
+Portier אינו יוצר בשקט קובץ Compose מתוך פלט `docker inspect`: שחזור כזה עלול
+לאבד את כוונת הפריסה וליצור ארכיון מטעה. ללא פרויקט המקור אפשר להשתמש ב־
+`inspect` או `verify` עבור ארכיונים קיימים, או להכין פרויקט Compose במפורש לפני
+הרצת `export`.
+
 ## פרופיל YAML אופציונלי
 
 YAML אינו חובה ואינו מחליף את קובץ Compose. הוא שומר רק את מדיניות הארכיון

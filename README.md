@@ -60,6 +60,24 @@ defaults to `./<project-name>`, and startup waits for services to be running or
 healthy. Use `--target` for another location, `--no-start` for a staged restore,
 or `--wait-timeout` to change the health wait limit in seconds.
 
+### Compose files are required for export
+
+`export` is intentionally a Compose-deployment operation. It requires the
+original Compose project files so Portier can preserve build contexts, env
+files, profiles, mount definitions and external resources. A running set of
+containers without its Compose project cannot be exported as a complete Portier
+deployment.
+
+Portier uses both sources: the Compose files describe the intended deployment,
+while the Docker daemon provides the actual runtime state — containers, images,
+volumes, mounts, networks and Docker metadata. The project directory alone is
+not enough, and the Docker runtime alone is not enough.
+
+Portier does not silently generate a Compose file from `docker inspect` output:
+that reconstruction can lose deployment intent and create a misleading archive.
+Without the source Compose project, use `inspect` or `verify` for existing
+archives, or prepare a Compose project explicitly before running `export`.
+
 Documentation: [README.ru.md — Russian](README.ru.md) · [README.he.md — Hebrew](README.he.md).
 
 ## Build
@@ -96,6 +114,13 @@ docker-portier export myapp \
   --project-dir /opt/myapp \
   --output myapp.portier.tar.zst
 ```
+
+`export` requires the original Compose project files. If the command is run
+from another directory, pass the directory that contains `compose.yaml` (or a
+supported `docker-compose*.yml` file) with `--project-dir`. Portier does not
+silently turn an arbitrary set of running containers into a guessed Compose
+file, because that can lose build contexts, environment files, profiles and
+external resources.
 
 For repeatable exports, use an optional YAML profile. It stores Portier's
 archive policy only; it does not replace `compose.yaml` and is not required for
