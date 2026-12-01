@@ -301,6 +301,18 @@ See [Thirdparties.md](Thirdparties.md) for library and license information.
 See [Limitations.md](Limitations.md) for portability, metadata, SELinux,
 external resource and consistency limitations.
 
+## Recovery testing basis
+
+Portier follows the recovery-testing principle described in [NIST SP 800-34
+Rev. 1](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf):
+an archive is not considered useful only because it was created successfully;
+it must be verified and restored in a separate target environment. The heavy
+smoke test therefore deletes the source Compose project and its volumes before
+importing the archive and checking service health and application data.
+
+This is an engineering test method, not a NIST certification or a claim of
+regulatory compliance.
+
 The helper image can be changed with `--helper-image`. It is embedded in
 `images/images.tar` so volume restore does not require registry access on the
 destination. It must be available locally on the source during export.

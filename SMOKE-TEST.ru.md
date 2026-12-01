@@ -12,6 +12,10 @@ Compose-сеть.
 - [тома Docker](https://docs.docker.com/engine/storage/volumes/);
 - [примеры Docker Compose](https://github.com/docker/awesome-compose).
 
+Методика восстановления опирается на принцип из [NIST SP 800-34 Rev. 1](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf):
+нужно проверять восстановление в отдельной целевой среде, а не только создание
+архива. Это инженерная методика, а не сертификация NIST.
+
 ## Что проверяется
 
 - `plan` видит три сервиса, два именованных тома (named volumes) и один bind mount;

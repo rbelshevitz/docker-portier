@@ -128,6 +128,17 @@ CI. קובצי `.env` נכללים רק עם `--include-secrets` ויש להתי
 מגבלות נוספות בנושא SELinux, הרשאות, storage drivers, mount propagation ו־
 databases מתוארות ב־[Limitations.md](Limitations.md).
 
+## הבסיס המתודולוגי לבדיקת שחזור
+
+Portier פועל לפי עקרון בדיקת השחזור המתואר ב־[NIST SP 800-34
+Rev. 1](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf):
+יצירת ארכיון בהצלחה אינה מוכיחה שהארכיון ניתן לשחזור. יש לאמת את הארכיון
+ולשחזר אותו בסביבת יעד נפרדת. לכן ה־heavy smoke test מוחק את פריסת ה־Compose
+המקורית ואת ה־volumes שלה, ולאחר מכן מייבא את הארכיון ובודק את מצב השירותים ואת
+נתוני האפליקציה.
+
+זו שיטת בדיקה הנדסית, לא הסמכת NIST ולא הצהרה על עמידה בדרישות רגולטוריות.
+
 ## דרישות בסיסיות
 
 - Docker Engine ו־Docker CLI;

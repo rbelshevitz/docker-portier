@@ -11,6 +11,8 @@ References:
 - [Docker volumes](https://docs.docker.com/engine/storage/volumes/);
 - [Docker Compose samples](https://github.com/docker/awesome-compose).
 
+The recovery approach follows the principle in [NIST SP 800-34 Rev. 1](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34r1.pdf): test restoration in a separate target environment, not only archive creation. This is an engineering method, not NIST certification.
+
 ## What it proves
 
 - `plan` identifies three services, two named volumes and one bind mount;
