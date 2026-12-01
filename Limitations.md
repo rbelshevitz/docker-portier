@@ -29,6 +29,21 @@ the destination host policy. Portier does not silently apply `:z`, `:Z`,
 Absolute bind-mount paths are host-specific. The destination administrator must
 review them before starting the restored Compose project.
 
+## Permissions and root
+
+Portier does not need to run as root, but it needs access to the Docker daemon.
+In Docker's standard rootful configuration, access to the Docker socket or the
+`docker` group grants full daemon access and should be treated as
+host-root-equivalent. This is not universal: rootless mode and authorization
+plugins can change the access model. The `docker` group must not be treated as
+a restricted operator role unless the host has an explicit authorization layer.
+
+Export requires read access to the Compose project and bind-mount sources.
+Import requires write access to the target project directory. Rootless Docker
+and `userns-remap` may change the resulting host ownership through UID/GID
+mapping; test the restored application with the destination account and
+filesystem policy.
+
 ## Volumes and drivers
 
 Named volumes can be archived through a temporary helper container. External
@@ -115,8 +130,9 @@ option after verification and review external dependencies first.
 
 ## Security
 
-Archives are not encrypted. `--include-secrets` may include `.env` files and
-must be treated as a credential backup.
+Archives are not encrypted by default. Use `--encrypt` for optional passphrase
+protection. An archive made with `--include-secrets` may include `.env` files
+and must be treated as a credential backup, whether or not it is encrypted.
 
 Access to a rootful Docker socket is effectively root-level access to the host.
 CI runners that execute Portier must be trusted and isolated appropriately.

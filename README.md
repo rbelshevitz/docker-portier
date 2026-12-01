@@ -1,5 +1,12 @@
 # docker-portier
 
+[![CI](https://github.com/rbelshevitz/docker-portier/actions/workflows/ci.yml/badge.svg)](https://github.com/rbelshevitz/docker-portier/actions/workflows/ci.yml)
+[![Release bundles](https://github.com/rbelshevitz/docker-portier/actions/workflows/release-bundles.yml/badge.svg)](https://github.com/rbelshevitz/docker-portier/actions/workflows/release-bundles.yml)
+[![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Docker Engine](https://img.shields.io/badge/Docker%20Engine-Compose%20Plugin%20v2-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/install/)
+
+*The porter for your Docker deployments.*
+
 **A tool for exporting and restoring Docker Compose deployments as portable, checksum-verified archives.**
 
 `docker-portier` packages a Compose deployment for transfer to another Linux server. Archives can contain the Compose project, build contexts, Docker images, named volumes, bind mounts, metadata and SHA-256 checksums.
@@ -9,6 +16,21 @@ not a replacement for Restic or Borg as a long-term incremental backup system.
 Its practical advantage over a volume-only script is deployment scope: Compose
 files, runtime data, optional images, manifest, preflight checks and verified
 restore are handled as one workflow.
+
+## Why Portier
+
+- It archives a deployment, not just a directory or a volume: Compose files,
+  runtime data, image inventory and Docker metadata stay together.
+- `plan` shows risks before export, including missing images, external resources,
+  mounts, free space and free inodes.
+- `verify` checks the archive manifest and SHA-256 records before `import` makes
+  changes to the target host.
+- Application images are optional, so routine archives stay smaller. The helper
+  image is embedded for offline volume restore.
+- Export and compression are streamed, with bounded parallelism for volumes and
+  compression workers. Interrupted output is left as an invalid `.partial` file.
+- The same archive works in a terminal, a simple CI/CD pipeline or an air-gapped
+  transfer workflow. YAML is optional and keeps only repeatable archive policy.
 
 ## Commands
 
@@ -38,7 +60,7 @@ defaults to `./<project-name>`, and startup waits for services to be running or
 healthy. Use `--target` for another location, `--no-start` for a staged restore,
 or `--wait-timeout` to change the health wait limit in seconds.
 
-Russian documentation: [README.ru.md](README.ru.md).
+Documentation: [README.ru.md — Russian](README.ru.md).
 
 ## Build
 
@@ -62,10 +84,10 @@ go build -ldflags='-X main.version=0.2' -o docker-portier .
 
 Use `-h` for help and `-V` for the version and author.
 
-Run the ARM64 binary on `aarch64`/`arm64` Linux with an ARM64-compatible
-Docker Engine and Compose plugin. The Portier binary architecture does not
-convert container images: the restored images must also support the target
-platform.
+Use the matching Linux binary on the target host. Release bundles use the
+neutral Docker platform identifiers `linux/amd64` and `linux/arm64`. The
+Portier binary does not convert container images: restored images must also
+support the target platform.
 
 ## Export
 
@@ -75,8 +97,9 @@ docker-portier export myapp \
   --output myapp.portier.tar.zst
 ```
 
-For repeatable exports, use an optional YAML description. It contains archive
-policy only; the Compose file remains the source of truth:
+For repeatable exports, use an optional YAML profile. It stores Portier's
+archive policy only; it does not replace `compose.yaml` and is not required for
+one-off commands. The Compose file remains the source of truth:
 
 ```yaml
 version: 1
@@ -98,7 +121,7 @@ Run it with:
 docker-portier export myapp --config .portier.yaml
 ```
 
-Supported keys in format version `1` are `project_dir`, `output`,
+Supported keys in profile format `1` are `project_dir`, `output`,
 `include_secrets`, `no_stop`, `helper_image`, `compression`,
 `compression_threads`, `workers`, `platform`, and `include_images`. `workers`
 limits concurrent volume archivers. `platform` selects an image variant such as
@@ -106,22 +129,35 @@ limits concurrent volume archivers. `platform` selects an image variant such as
 image needed for volume restore is embedded. Use `--include-images` when a
 registry-free restore of the application itself is required. Image layers,
 including required base layers, can be large.
-CLI flags override YAML values; unknown keys are
-rejected. Do not put secret values in this file.
+CLI flags override values from the YAML profile. Unknown keys are rejected.
+The profile may be committed to a repository when it contains no secrets; keep
+passphrase files and `.env` files outside version control.
 
-In CI, keep the archive as a job artifact and run verification in a separate
-step before restore:
+### CI/CD
+
+Use Portier as a pipeline artifact: export the archive in one job, verify the
+same file in a later job, and import it only in the deployment job. `verify`
+does not need Docker and does not change the host, so it is suitable as a
+release gate. Keep `--include-secrets` out of ordinary CI unless the secret
+handling policy explicitly permits it.
 
 ```yaml
-- run: docker-portier export myapp --config .portier.yaml
+- name: Export deployment archive
+  run: docker-portier export myapp --config .portier.yaml
+- name: Verify deployment archive
+  run: docker-portier verify dist/myapp.portier.tar.zst
 - uses: actions/upload-artifact@v4
   with:
     name: myapp-portier
     path: dist/myapp.portier.tar.zst
+- name: Restore on the deployment host
+  run: docker-portier import dist/myapp.portier.tar.zst --target /opt/myapp
 ```
 
-For GitLab CI, list the archive under `artifacts:paths`. Add a later job that
-runs `docker-portier verify` before any restore or deployment.
+In GitLab CI, publish the archive with `artifacts:paths`, then add a later job
+that runs `docker-portier verify` before any restore or deployment. The target
+job needs Docker access; the export and verify jobs need access to the Compose
+project and its required images.
 
 By default, a running project is stopped while its data is captured. This gives databases and filesystems a consistent snapshot. Use `--no-stop` only when the application provides its own consistency guarantees.
 
@@ -143,6 +179,21 @@ docker-portier export myapp \
   --include-images \
   --output myapp.portier.tar.zst
 ```
+
+### Buildx note
+
+Portier exports images from the Docker image store, not from the Buildx cache.
+With a non-`docker` Buildx driver, use `--load` before export if the image must
+be embedded:
+
+```bash
+docker buildx build --load -t myapp:local .
+docker-portier export myapp --include-images -o myapp.portier.tar.zst
+```
+
+`--push` sends the result to a registry but does not make it available to
+Portier's local image export. A cache-only build cannot be embedded until its
+result is loaded into the Docker image store.
 
 ## Verify and restore
 
@@ -186,17 +237,33 @@ checksum.
 
 ## Requirements
 
-- Linux host with Docker Engine and Docker Compose Plugin;
-- Docker Engine 24 or newer;
+- Docker Engine and Docker CLI;
 - Docker Compose Plugin v2 or newer; legacy `docker-compose` v1 is not supported;
 - permission to access the Docker daemon;
 - the pinned `busybox:1.38.0` helper available locally or supplied in the release bundle;
 - enough temporary disk space for the staging directory and image tar.
 
-The `--platform` image filtering option requires a Docker Engine API that
-supports platform-selective image save/load (API 1.48 or newer). Without that
-option, Portier can still archive the platform variants already present in the
-Docker image store.
+In most ordinary installations, Portier does not require root: a user with
+access to the Docker daemon can run it. In the standard rootful configuration,
+access to `/var/run/docker.sock` or membership in the `docker` group grants
+full Docker daemon access and should be treated as host-root-equivalent. This
+is not universal: rootless Docker and Docker authorization plugins can change
+that access model.
+Export also needs read access to the project and bind mounts; import needs
+write access to the target directory. Rootless Docker and `userns-remap` can
+work, but UID/GID mapping and host filesystem permissions must be tested.
+
+Portier does not claim one universal minimum Engine version: compatibility also
+depends on the installed Docker CLI and Compose plugin. Validate the exact
+Engine/CLI/Compose combination on the target host with the integration smoke
+test before production use.
+
+The `--platform` image filtering option accepts Docker platform identifiers
+such as `linux/amd64` and `linux/arm64`. It requires Docker Engine API 1.48 or
+newer, available starting with Docker Engine 28.0.0. Without that option,
+Portier can still archive the platform variants already present in
+the Docker image store. For older Engine/CLI and Compose combinations, run the
+smoke test on the exact target host before adopting Portier in production.
 
 Official release bundles are built for Linux `amd64` and `arm64`. Each bundle
 contains the matching Portier binary, the matching BusyBox helper image tar and
@@ -205,6 +272,17 @@ contains the matching Portier binary, the matching BusyBox helper image tar and
 ```bash
 docker load -i helper/busybox-amd64.tar
 ```
+
+For a host using `linux/arm64`, use the matching bundle and helper instead:
+
+```bash
+docker load -i helper/busybox-arm64.tar
+```
+
+An air-gapped host does not need registry access for the helper image when it is
+loaded from the release bundle. Application images still need to be present on
+the destination or included with `--include-images`; otherwise load them from
+another trusted source before `import`.
 
 The release workflow uploads these bundles as GitHub Actions artifacts; they
 can be attached to a GitHub Release manually.

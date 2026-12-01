@@ -1,8 +1,17 @@
 # docker-portier — русская документация
 
+[![CI](https://github.com/rbelshevitz/docker-portier/actions/workflows/ci.yml/badge.svg)](https://github.com/rbelshevitz/docker-portier/actions/workflows/ci.yml)
+[![Release bundles](https://github.com/rbelshevitz/docker-portier/actions/workflows/release-bundles.yml/badge.svg)](https://github.com/rbelshevitz/docker-portier/actions/workflows/release-bundles.yml)
+[![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Docker Engine](https://img.shields.io/badge/Docker%20Engine-Compose%20Plugin%20v2-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/install/)
+
+*Носильщик ваших Docker-развёртываний.*
+
 `docker-portier` упаковывает Docker Compose-развёртывание в переносимый архив
 с проверяемым восстановлением. В архив могут войти Compose-файлы, образы,
 именованные тома, bind mounts, метаданные и контрольные хеши.
+
+English documentation: [README.md](README.md).
 
 Его задача — перенести один Compose-проект на другой Linux-хост, восстановить
 его без ручной сборки Docker-команд и заранее показать, чего не хватает для
@@ -23,18 +32,21 @@ Portier занимает узкую, но полезную нишу между �
 - всегда переносит небольшой вспомогательный образ (helper image), необходимый
   для работы с томами;
 - поставляется одним статическим бинарником для Linux `amd64` и `arm64`.
+- обрабатывает данные потоково, ограничивает параллелизм и показывает размер
+  исходного payload и готового архива;
+- подходит для обычного терминала, CI/CD и переноса через air-gapped-среду.
 
 По сравнению с обычными скриптами резервного копирования томов Portier
 переносит не только данные, но и описание Compose-проекта. По сравнению с
 Restic или Borg он не пытается быть системой долгосрочного инкрементального
-backup: его сильная сторона — понятная миграция и проверяемое восстановление
-одного развёртывания.
+резервного копирования: его сильная сторона — понятная миграция и проверяемое
+восстановление одного развёртывания.
 
 | Задача | Portier | Скрипт для томов | Restic/Borg |
 |---|---|---|---|
 | Перенос одного Compose-проекта | Да | Частично | Не основная задача |
 | Compose-файлы и метаданные | Да | Обычно нет | Файлы — да, Docker-связи — нет |
-| Образы приложения | Опционально | Обычно нет | Не как Docker inventory |
+| Образы приложения | Опционально | Обычно нет | Не как инвентаризация Docker-образов |
 | Проверка перед восстановлением | Да | Зависит от скрипта | Проверка backup, но не Compose-проекта |
 | Инкрементальные резервные копии | Нет | Обычно нет | Да |
 
@@ -69,8 +81,9 @@ mounts и сети. Флаг `--all` добавляет остановленны
 
 ## Опциональный YAML-профиль
 
-YAML не заменяет Compose и не обязателен. Без него CLI полностью работоспособен.
-Профиль подключается только явно через `--config`:
+YAML не заменяет Compose и не обязателен для разового запуска. Без него CLI
+полностью работоспособен. Профиль хранит только правила формирования архива и
+подключается явно через `--config`; источником истины остаётся Compose-файл:
 
 ```yaml
 version: 1
@@ -90,11 +103,14 @@ platform: linux/arm64
 docker-portier export myapp --config .portier.yaml
 ```
 
-CLI-флаги имеют приоритет над YAML. Неизвестные поля отклоняются. Секреты не
-следует хранить в этом файле.
+Поддерживается формат профиля `version: 1`. CLI-флаги имеют приоритет над
+значениями из YAML, неизвестные поля отклоняются. Профиль без секретов можно
+хранить в репозитории. Файлы с паролями и `.env` в репозиторий помещать не
+следует.
 
-Образы приложения по умолчанию в архив не включаются. В манифест записываются
-их ссылки, digest и источник (`registry` или `build`). Небольшой helper image
+Образы приложения по умолчанию в архив не включаются. В манифесте фиксируются
+их ссылки, digest и источник (`registry` или `build`).
+Небольшой helper image
 для работы с томами включается всегда, поэтому восстановление томов не требует
 доступа к registry на целевом хосте. Для полностью автономного восстановления
 самого приложения добавьте `--include-images`:
@@ -108,6 +124,21 @@ docker-portier export myapp \
 В этом режиме сохраняются все необходимые слои образов, включая большие
 родительские слои.
 
+### Нюанс с Buildx
+
+Portier сохраняет образы из локального image store Docker, а не из кэша Buildx.
+Если используется не `docker`-драйвер Buildx, перед экспортом загрузите образ
+в локальное хранилище через `--load`:
+
+```bash
+docker buildx build --load -t myapp:local .
+docker-portier export myapp --include-images -o myapp.portier.tar.zst
+```
+
+Флаг `--push` отправляет результат в registry, но не делает его доступным для
+локального экспорта Portier. Результат cache-only сборки сначала нужно загрузить
+в image store Docker.
+
 Справка и версия:
 
 ```bash
@@ -120,6 +151,39 @@ docker-portier -V
 ```bash
 go build -ldflags='-X main.version=0.2' -o docker-portier .
 ```
+
+## CI/CD
+
+В CI/CD Portier удобно использовать как последовательность из трёх шагов:
+
+1. `export` создаёт архив и сохраняет его как artifact pipeline;
+2. отдельный шаг запускает `verify` и блокирует публикацию повреждённого
+   архива;
+3. deploy-job передаёт проверенный архив на целевой хост и запускает `import`.
+
+Команда `verify` не требует Docker и не изменяет состояние хоста. Для
+восстановления Docker-доступ нужен только deploy-job. Секреты не следует
+включать в обычный pipeline через `--include-secrets`, если это отдельно не
+разрешено правилами хранения секретов.
+
+Пример для GitHub Actions:
+
+```yaml
+- name: Export deployment archive
+  run: docker-portier export myapp --config .portier.yaml
+- name: Verify deployment archive
+  run: docker-portier verify dist/myapp.portier.tar.zst
+- uses: actions/upload-artifact@v4
+  with:
+    name: myapp-portier
+    path: dist/myapp.portier.tar.zst
+- name: Restore on the deployment host
+  run: docker-portier import dist/myapp.portier.tar.zst --target /opt/myapp
+```
+
+В GitLab CI укажите архив в `artifacts:paths`, а в следующем job запустите
+`docker-portier verify` до восстановления или публикации. Для `export` нужны
+Compose-проект и образы, для `import` — Docker Engine на целевом хосте.
 
 ## Что попадает в архив
 
@@ -171,7 +235,7 @@ Portier не является сертифицированным средств�
 `aufs`, `merged`, `upperdir`, `lowerdir`). Portier извлекает данные через
 Docker volume mount или bind mount.
 
-External networks и external volumes не заменяются молча: их нужно подготовить
+Внешние сети и тома не заменяются молча: их нужно подготовить
 на целевом хосте. Для баз данных может потребоваться application-native backup
 даже после остановки Compose-проекта.
 
@@ -183,24 +247,55 @@ External networks и external volumes не заменяются молча: их
 
 ## Поддерживаемое окружение
 
-- Docker Engine 24 или новее;
 - Docker Compose Plugin v2 или новее;
+- Docker Engine и Docker CLI;
+- Linux с платформой `linux/amd64` или `linux/arm64`;
 - legacy-команда `docker-compose` v1 не поддерживается;
-- Linux `amd64` или `arm64`;
-- доступ к Docker daemon;
+- доступ к демону Docker;
 - helper image `busybox:1.38.0` — локально или из release bundle.
 
-Фильтрация образов по `--platform` требует Docker Engine API 1.48 или новее.
-Без этого флага Portier может переносить варианты платформ, уже находящиеся в
-локальном image store.
+В большинстве обычных установок Portier не требует запуска от root: достаточно
+доступа пользователя к Docker daemon. В стандартной rootful-конфигурации
+доступ к `/var/run/docker.sock`, в том числе через группу `docker`, даёт полный
+доступ к Docker daemon; такой доступ следует считать эквивалентным root-доступу
+к хосту. Это не универсальное правило: rootless Docker и authorization plugins
+могут изменить эту модель доступа. Для `export` также нужны права на
+чтение Compose-проекта и bind mounts, а для `import` — права на запись в
+целевой каталог. Rootless Docker и `userns-remap` могут работать, но права на
+файлы и сопоставление UID/GID нужно проверить на целевом хосте.
 
-Release bundles собираются отдельно для `amd64` и `arm64`. В каждый входят
+Portier не заявляет единую минимальную версию Engine: совместимость зависит
+также от версий Docker CLI и Compose Plugin. Перед использованием в production
+проверьте точное сочетание версий на целевом хосте с помощью integration
+smoke-теста.
+
+Фильтрация образов по `--platform` принимает нейтральные идентификаторы Docker
+платформы, например `linux/amd64` и `linux/arm64`. Она требует Docker Engine
+API 1.48 или новее; такая версия API появилась начиная с Docker Engine 28.0.0.
+Без этого флага Portier может переносить варианты платформ, уже находящиеся в
+локальном хранилище образов. Для старых сочетаний Engine, CLI и Compose перед
+применением в production нужно прогнать smoke-тест на целевом хосте.
+
+Релизные архивы собираются отдельно для `amd64` и `arm64`. В каждый входят
 соответствующий бинарник, BusyBox helper tar и `SHA256SUMS`. На хосте без
 доступа к registry helper загружается так:
 
 ```bash
 docker load -i helper/busybox-amd64.tar
 ```
+
+Для хоста с платформой `linux/arm64` используйте соответствующий release bundle
+и helper:
+
+```bash
+docker load -i helper/busybox-arm64.tar
+```
+
+На изолированном хосте доступ к registry не нужен для helper image, если
+загрузить его из release bundle. Образы приложения должны быть либо уже
+загружены на целевой хост, либо включены через `--include-images`. Иначе их
+нужно заранее перенести из другого доверенного источника и выполнить
+`docker load`.
 
 ## Техническая основа и источники
 
