@@ -11,7 +11,7 @@
 с проверяемым восстановлением. В архив могут войти Compose-файлы, образы,
 именованные тома, bind mounts, метаданные и контрольные хеши.
 
-English documentation: [README.md](README.md).
+English: [README.md](README.md) · עברית: [README.he.md](README.he.md).
 
 Его задача — перенести один Compose-проект на другой Linux-хост, восстановить
 его без ручной сборки Docker-команд и заранее показать, чего не хватает для
@@ -184,6 +184,10 @@ go build -ldflags='-X main.version=0.2' -o docker-portier .
 В GitLab CI укажите архив в `artifacts:paths`, а в следующем job запустите
 `docker-portier verify` до восстановления или публикации. Для `export` нужны
 Compose-проект и образы, для `import` — Docker Engine на целевом хосте.
+
+Подробный тяжёлый сценарий с PostgreSQL, Redis, Nginx, named volumes и bind
+mount описан в [SMOKE-TEST.ru.md](SMOKE-TEST.ru.md) ·
+[English](SMOKE-TEST.md) · [עברית](SMOKE-TEST.he.md).
 
 ## Что попадает в архив
 

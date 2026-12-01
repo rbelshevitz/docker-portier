@@ -60,7 +60,7 @@ defaults to `./<project-name>`, and startup waits for services to be running or
 healthy. Use `--target` for another location, `--no-start` for a staged restore,
 or `--wait-timeout` to change the health wait limit in seconds.
 
-Documentation: [README.ru.md — Russian](README.ru.md).
+Documentation: [README.ru.md — Russian](README.ru.md) · [README.he.md — Hebrew](README.he.md).
 
 ## Build
 
@@ -329,3 +329,6 @@ go test -tags=integration -run TestExportVerifyImportAndChecksumFailure -v ./...
 ```
 
 The integration test performs export, checksum verification, intentional archive corruption, image load, volume restore and payload verification.
+
+See [SMOKE-TEST.md](SMOKE-TEST.md) for the heavier PostgreSQL/Redis/Nginx
+deployment transfer scenario.
