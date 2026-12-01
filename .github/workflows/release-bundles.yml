@@ -1,0 +1,61 @@
+name: Release bundles
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example 0.2"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            goarch: amd64
+            docker_platform: linux/amd64
+          - arch: arm64
+            goarch: arm64
+            docker_platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build release bundle
+        env:
+          TAG_VERSION: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          GOARCH_VALUE: ${{ matrix.goarch }}
+          DOCKER_PLATFORM: ${{ matrix.docker_platform }}
+          ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          set -eu
+          VERSION="${INPUT_VERSION:-$TAG_VERSION}"
+          VERSION="${VERSION#v}"
+          mkdir -p "bundle/helper"
+          CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH_VALUE" \
+            go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+            -o bundle/docker-portier .
+          docker pull --platform "$DOCKER_PLATFORM" busybox:1.38.0
+          docker save --platform "$DOCKER_PLATFORM" \
+            -o "bundle/helper/busybox-${ARCH_NAME}.tar" busybox:1.38.0
+          printf '%s\n' "busybox:1.38.0" > bundle/helper/image.txt
+          sha256sum bundle/docker-portier bundle/helper/busybox-*.tar > bundle/SHA256SUMS
+          tar -czf "docker-portier-${VERSION}-linux-${ARCH_NAME}.tar.gz" -C bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-portier-${{ matrix.arch }}
+          path: docker-portier-*.tar.gz

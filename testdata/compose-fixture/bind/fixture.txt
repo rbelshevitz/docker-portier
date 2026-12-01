@@ -1,0 +1,1 @@
+bind-mount payload from the Docker Portier integration fixture

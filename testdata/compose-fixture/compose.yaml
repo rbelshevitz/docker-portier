@@ -1,0 +1,12 @@
+services:
+  app:
+    image: busybox:1.38.0
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    volumes:
+      - appdata:/data
+      - cachedata:/cache
+      - ./bind:/bind
+
+volumes:
+  appdata:
+  cachedata:
