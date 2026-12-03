@@ -49,14 +49,20 @@ tooling.
 
 Use separate jobs with least-privilege permissions:
 
-1. Build or prepare the Compose project and required images.
-2. Run `plan` on a runner with access to the source Docker daemon.
-3. Run `export` and save the archive as a protected pipeline artifact.
+1. Build or prepare the Compose project and required images on the source host.
+2. Run `plan` and `export` against that same source Docker daemon and host. The
+   project filesystem, bind-mount paths and local image store must describe the
+   same machine.
+3. Save the resulting archive as a protected pipeline artifact.
 4. Run `verify` in a clean job before publishing or deploying the artifact.
 5. Run `preflight` on the target host before `import`.
 6. Run `import` only in the deployment job with explicit target permissions.
 7. Run post-deployment health checks owned by the application or deployment
    system.
+
+For an encrypted artifact, use the same passphrase for every archive operation:
+`export` → `verify` → `preflight` → `import`. Store the passphrase separately
+from the archive; do not publish them through the same artifact or log stream.
 
 Example artifact flow:
 
@@ -105,6 +111,9 @@ By default, export stops a running Compose project and restarts it after the
 archive is verified. This is a filesystem-consistency measure, not a
 database-consistent backup. Use a database-native dump or an explicit
 `--pre-export-hook`/`--post-export-hook` when application consistency matters.
+Do not point export at a shared CI runner with live services unless stopping and
+restarting that project is explicitly allowed. Use an isolated runner or
+`--no-stop` only when the application provides its own consistency guarantee.
 
 ### For `verify` and `inspect`
 
@@ -212,7 +221,10 @@ journal until the recorded state and any remaining Docker resources have been
 reviewed. A failed export archive is not a valid artifact; publish only after
 `verify` succeeds.
 
-## GitHub Actions and release bundles
+## Appendix: repository CI and release bundles
+
+This section describes Portier's own repository workflows, not the requirements
+for integrating Portier into an application pipeline.
 
 The repository CI workflow runs normal tests and cross-builds Linux `amd64` and
 `arm64` binaries. Documentation-only changes are excluded from the normal

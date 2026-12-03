@@ -42,6 +42,20 @@ Portier מתאים כאשר פריסת Compose שכבר פועלת צריכה ל
 Portier אינו מחליף גיבוי native של מסד נתונים, סריקת images, ניטור או שמירה
 אינקרמנטלית ארוכת טווח.
 
+## המיקום של Portier
+
+Portier נמצא בין שלוש קטגוריות מוכרות:
+
+- סקריפטים של `docker run` ו־tar — מהירים, אך ללא הקשר Compose, inventory של
+  images, preflight, verify ו־rollback;
+- Restic, Borg וכלים דומים — טובים לגיבוי קבצים ול־retention, אך אינם מבינים
+  את קשרי Docker ואת סמנטיקת Compose;
+- Kubernetes, Swarm ו־Nomad — מיועדים לתזמור של fleet, ולכן כבדים מדי
+  להעברה של פריסת Compose יחידה.
+
+במשפט אחד: Portier הוא דרך בטוחה להעביר פריסת Docker Compose אחת בין שרתי
+Linux. הוא אינו מערכת גיבוי, כלי לתזמור או פקודת `tar` חכמה.
+
 ## פקודות
 
 ```bash

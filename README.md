@@ -35,6 +35,19 @@ the deployment boundary explicit, verifies the archive before import and
 protects the target during rollback. It does not replace database-native
 backup, image scanning, monitoring or long-term incremental retention.
 
+## Positioning
+
+| Approach | Good at | What it does not provide |
+|---|---|---|
+| `docker run`/tar scripts | Quickly copying a volume or bind mount | Compose intent, image inventory, preflight, verification and rollback |
+| Restic/Borg and similar tools | Incremental file backup and retention | Docker relationships, Compose semantics and image delivery |
+| Kubernetes, Swarm and Nomad | Desired state and fleet orchestration | A lightweight way to move one Compose deployment |
+| Portier | One Compose project → one portable, verified archive → safe restore | Incremental retention, multi-host orchestration and application-native DB backup |
+
+In one sentence: Portier is a safe way to move one Docker Compose deployment
+between Linux hosts. It is not a backup platform, an orchestrator or a smarter
+`tar` command.
+
 ## Quick start
 
 ```bash
