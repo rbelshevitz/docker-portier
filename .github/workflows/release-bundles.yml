@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version, for example 0.2"
+        description: "Release version, for example 0.4"
         required: true
         type: string
 
@@ -48,7 +48,7 @@ jobs:
           mkdir -p "bundle/helper"
           CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH_VALUE" \
             go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
-            -o bundle/docker-portier .
+            -o bundle/docker-portier ./cmd/docker-portier
           docker pull --platform "$DOCKER_PLATFORM" busybox:1.38.0
           docker save --platform "$DOCKER_PLATFORM" \
             -o "bundle/helper/busybox-${ARCH_NAME}.tar" busybox:1.38.0

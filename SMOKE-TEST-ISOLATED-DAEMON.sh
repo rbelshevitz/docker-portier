@@ -74,7 +74,7 @@ else
         echo "ERROR: go is required unless PORTIER_SMOKE_BIN points to a built binary" >&2
         exit 2
     }
-    go build -o "$PORTIER_BIN" "$ROOT_DIR"
+    go build -o "$PORTIER_BIN" "$ROOT_DIR/cmd/docker-portier"
 fi
 DOCKER_HOST="unix://$SOCKET" "$PORTIER_BIN" export "$PROJECT" --project-dir "$PROJECT_DIR" --output "$ARCHIVE"
 DOCKER_HOST="unix://$SOCKET" docker compose -p "$PROJECT" -f "$PROJECT_DIR/compose.yaml" down -v --remove-orphans

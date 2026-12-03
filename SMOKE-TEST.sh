@@ -158,7 +158,7 @@ else
         echo "ERROR: go is required unless PORTIER_SMOKE_BIN points to a built binary" >&2
         exit 2
     }
-    go build -o "$SMOKE_BIN" "$ROOT_DIR"
+    go build -o "$SMOKE_BIN" "$ROOT_DIR/cmd/docker-portier"
 fi
 portier() {
     "$SMOKE_BIN" "$@"

@@ -44,6 +44,14 @@ and `userns-remap` may change the resulting host ownership through UID/GID
 mapping; test the restored application with the destination account and
 filesystem policy.
 
+## Docker daemon locality
+
+Export must run on the host that owns the Docker daemon and the Compose project
+filesystem. Portier refuses to export through a remote Docker context because
+bind-mount paths and the target filesystem would otherwise refer to different
+machines. Run Portier on the Docker host, or move the project and archive
+operation to that host first.
+
 ## Volumes and drivers
 
 Named volumes can be archived through a temporary helper container. External

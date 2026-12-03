@@ -25,6 +25,7 @@ func TestExportVerifyImportAndChecksumFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	root = filepath.Clean(filepath.Join(root, "..", ".."))
 	fixture := filepath.Join(root, "testdata", "compose-fixture")
 	work := t.TempDir()
 	projectDir := filepath.Join(work, "project")
@@ -121,7 +122,7 @@ func TestExportVerifyImportAndChecksumFailure(t *testing.T) {
 func runPortier(root string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	all := append([]string{"run", "."}, args...)
+	all := append([]string{"run", "./cmd/docker-portier"}, args...)
 	cmd := exec.CommandContext(ctx, "go", all...)
 	cmd.Dir = root
 	output, err := cmd.CombinedOutput()

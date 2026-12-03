@@ -222,7 +222,7 @@ func TestVerifyStageRejectsUnsupportedFormat(t *testing.T) {
 }
 
 func TestValidV1Fixture(t *testing.T) {
-	if err := verifyStage(filepath.Join("testdata", "archive-fixtures", "valid-v1")); err != nil {
+	if err := verifyStage(filepath.Join("..", "..", "testdata", "archive-fixtures", "valid-v1")); err != nil {
 		t.Fatalf("valid v1 fixture was rejected: %v", err)
 	}
 }
@@ -239,7 +239,7 @@ func TestCommittedArchiveFixtures(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			archive := filepath.Join("testdata", "archive-fixtures", "cases", test.name+".tar.zst")
+			archive := filepath.Join("..", "..", "testdata", "archive-fixtures", "cases", test.name+".tar.zst")
 			stage, cleanup, unpackErr := unpackToTemp(archive, "")
 			if unpackErr != nil {
 				if !strings.Contains(strings.ToLower(unpackErr.Error()), strings.ToLower(test.want)) {
