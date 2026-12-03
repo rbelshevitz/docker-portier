@@ -1,0 +1,23 @@
+{
+  "format_version": 1,
+  "tool_version": "fixture",
+  "created_at": "2026-01-01T00:00:00Z",
+  "project_name": "fixture",
+  "compose_file": "project/compose.yaml",
+  "consistency": "stopped",
+  "capture_mode": "already-stopped",
+  "stop_observed_without_force": false,
+  "application_consistency": "unknown",
+  "include_secrets": false,
+  "compression": "default",
+  "compression_threads": 1,
+  "images_embedded": false,
+  "helper_image_embedded": false,
+  "files": [
+    {
+      "path": "project/compose.yaml",
+      "size": 13,
+      "sha256": "fa6ccea1ca4e3a031d9e99f25cc05db803aa9bac642c000ddab14f6d9da54b52"
+    }
+  ]
+}

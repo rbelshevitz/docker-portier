@@ -41,6 +41,7 @@ docker-portier plan myapp
 docker-portier export myapp -o myapp.portier.tar.zst
 docker-portier inspect myapp.portier.tar.zst
 docker-portier verify myapp.portier.tar.zst
+docker-portier preflight myapp.portier.tar.zst --target /opt/myapp
 docker-portier import myapp.portier.tar.zst
 docker-portier export myapp -o myapp.portier.tar.zst.age --encrypt
 ```
@@ -59,6 +60,21 @@ silently producing a truncated restore.
 defaults to `./<project-name>`, and startup waits for services to be running or
 healthy. Use `--target` for another location, `--no-start` for a staged restore,
 or `--wait-timeout` to change the health wait limit in seconds.
+If the target directory, Compose project, network or volume already exists,
+Portier stops with a prominent safety warning. It does not rename, reuse or
+overwrite an existing volume. Continue only with a clean target or explicitly
+use `--force --snapshot-existing-volumes` after verifying the old data.
+External bind mounts are another safety stop: `preflight`/`import` prints the
+exact host directories that must be created and populated manually. Portier
+does not create guessed mount points or replace their data.
+When preserving existing volumes is more important than keeping their names,
+use `--clone-volumes`. Portier restores into new names and writes
+`compose.portier-clone.yaml`; start the staged deployment with both Compose
+files and keep the old volumes until the new deployment is verified.
+Use read-only `preflight ARCHIVE --target DIR` on the destination first when
+you need to check Docker platform, storage driver, free space, images and
+resource collisions without creating or changing anything. Add `--json` for
+automation.
 
 ### Compose files are required for export
 
@@ -80,6 +96,19 @@ archives, or prepare a Compose project explicitly before running `export`.
 
 Documentation: [README.ru.md — Russian](README.ru.md) · [README.he.md — Hebrew](README.he.md).
 
+For a runnable Docker smoke test on a disposable host, use
+`./SMOKE-TEST.sh`. It creates a temporary Compose project, exports it, runs
+`verify` and target-side `preflight`, rejects a truncated archive, imports the
+deployment and checks restored data plus env redaction. The script skips itself
+when Docker or the Compose plugin is unavailable.
+
+For separate reliability gates, run `./SMOKE-TEST-ISOLATED-DAEMON.sh` with
+`PORTIER_RUN_ISOLATED_DAEMON_SMOKE=1` on a disposable host. It starts a
+private Engine and tests daemon loss followed by restart. On prepared
+rootless, `userns-remap` or SELinux hosts, set `PORTIER_PORTABILITY_PROFILE`
+to the matching value and run `./SMOKE-TEST-PORTABILITY.sh`. These scripts
+are opt-in and do not restart the operator's shared daemon.
+
 ## Build
 
 The CLI is pure Go and can be cross-compiled without CGO:
@@ -97,10 +126,16 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOARM64=v8.0 \
 Release builds inject the version at build time:
 
 ```bash
-go build -ldflags='-X main.version=0.2' -o docker-portier .
+go build -ldflags='-X main.version=0.4' -o docker-portier .
 ```
 
 Use `-h` for help and `-V` for the version and author.
+
+If the repository documentation is not available, run `docker-portier --help`,
+`docker-portier export --help` and `docker-portier import --help`. The help
+output includes the safety defaults for environment files, stopping services,
+archive verification, existing volumes and image pulls. `status JOURNAL` shows
+the last durable state of an interrupted export or import.
 
 Use the matching Linux binary on the target host. Release bundles use the
 neutral Docker platform identifiers `linux/amd64` and `linux/arm64`. The
@@ -133,6 +168,10 @@ output: dist/myapp.portier.tar.zst
 include_secrets: false
 include_images: false
 no_stop: false
+stop_timeout: 120
+public_env: []
+sensitive_env: []
+strict_env: false
 helper_image: busybox:1.38.0
 compression: default
 compression_threads: 1
@@ -154,9 +193,21 @@ limits concurrent volume archivers. `platform` selects an image variant such as
 image needed for volume restore is embedded. Use `--include-images` when a
 registry-free restore of the application itself is required. Image layers,
 including required base layers, can be large.
+The remaining supported keys are `stop_timeout`, `public_env`, `sensitive_env`
+and `strict_env`. `public_env` and `sensitive_env` accept environment key
+patterns; `strict_env: true` classifies every included value as sensitive.
 CLI flags override values from the YAML profile. Unknown keys are rejected.
 The profile may be committed to a repository when it contains no secrets; keep
 passphrase files and `.env` files outside version control.
+
+`.env` and referenced environment/configuration files are copied by default so
+the Compose project remains discoverable after transfer. Portier classifies
+individual values: ordinary configuration is retained, while secret-like
+values are replaced by a marker. To preserve selected secret values, list them
+explicitly with `sensitive_env` (or `--sensitive-env`), use
+`--include-secrets`, and encrypt the archive with `--encrypt`. On import, an
+archive containing redacted values must be restored with `--no-start` until the
+target values are supplied.
 
 ### CI/CD
 
@@ -186,16 +237,48 @@ project and its required images.
 
 By default, a running project is stopped while its data is captured. This gives databases and filesystems a consistent snapshot. Use `--no-stop` only when the application provides its own consistency guarantees.
 
-Secrets are excluded by default. To include `.env` files explicitly:
+Portier waits up to 120 seconds for a graceful stop by default; change this
+with `--stop-timeout`. If a container remains running, is OOM-killed, or exits
+with the usual forced-stop code 137, export fails instead of claiming a
+capture without forced-stop indicators.
+
+Export progress is also recorded in `<archive>.journal.json`. An interrupted
+export leaves this journal in place so the operation can be inspected; Portier
+will not silently overwrite it on the next attempt.
+
+⚡ A stopped container is not automatically an application-consistent database
+backup. Portier archives volume files, not database transactions. For
+PostgreSQL, MySQL and similar stateful services, use a native dump, an explicit
+pre/post-export hook, or a tested storage snapshot workflow, and verify the
+restore separately.
+
+Hooks are opt-in executable files: `--pre-export-hook` runs before the Compose
+project is stopped and captured; `--post-export-hook` runs only after archive
+verification and source-project restart. Portier does not invoke a shell or
+guess database commands. Hooks receive `PORTIER_PROJECT_DIR`,
+`PORTIER_PROJECT_NAME` and `PORTIER_HOOK_PHASE`; a non-zero exit aborts the
+operation and is recorded in the journal.
+
+Volume archives preserve numeric UID/GID and file modes where the helper and
+target Docker security model permit it. Rootless Docker, `userns-remap` and
+SELinux can change how those IDs and labels apply on the destination; validate
+ownership and labels in the target environment.
+
+`.env` files are included by default. Ordinary settings are preserved, while
+secret-like values are replaced with `__PORTIER_SECRET_REQUIRED__` in a
+plaintext archive. To include exact secret values:
 
 ```bash
 docker-portier export myapp \
   --project-dir /opt/myapp \
   --include-secrets \
+  --encrypt \
   --output myapp.portier.tar.zst
 ```
 
-Treat an archive made with `--include-secrets` like a password backup.
+Portier checks env files for secret-like variable names and values. Detected
+secrets require `--encrypt` for exact inclusion. Treat any archive made with
+`--include-secrets` like a password backup.
 
 To embed Docker images and all required parent layers:
 
@@ -231,6 +314,36 @@ docker-portier import myapp.portier.tar.zst --target /opt/myapp
 
 `verify` validates the archive structure and every listed payload against SHA-256. `import` verifies before changing the target or Docker state and refuses a non-empty target unless `--force` is supplied.
 
+Non-embedded images must already exist locally. Use `--allow-pull` to
+explicitly permit Compose to pull missing registry images during startup;
+embedded images are always verified by image ID and platform before restore.
+
+If a normal import fails after it has started, Portier removes volumes created
+by that import and removes the newly created target directory. With `--force`,
+the existing target directory is temporarily backed up so it can be restored
+when the import fails. `--force` does not replace existing Docker volumes.
+To replace them transactionally, add `--snapshot-existing-volumes`; Portier
+first archives the old contents and restores those snapshots if import fails.
+Images loaded before a later import failure are intentionally retained and
+recorded in the journal. Portier never unloads an image automatically because
+its tag may have existed before the operation.
+
+Import progress is recorded in `<target>.portier-import.journal.json`. An
+interrupted import leaves this journal for inspection; Portier does not
+silently resume or overwrite it.
+
+Import refuses a project name that already has Compose containers. If Compose
+startup fails after creating containers or networks, Portier attempts
+`compose down --remove-orphans` without removing volumes, then performs the
+filesystem/created-volume rollback.
+
+Inspect an interrupted operation without changing Docker or the filesystem:
+
+```bash
+docker-portier status /opt/myapp.portier-import.journal.json
+docker-portier status /opt/myapp.portier-import.journal.json --json
+```
+
 Start explicitly when ready:
 
 ```bash
@@ -253,8 +366,10 @@ bind-mounts/<index>/
 metadata/
 ```
 
-`manifest.json` describes the format version, source project, consistency mode,
-image inventory, volumes, bind mounts and every payload file. The image
+`manifest.json` describes the format version, source project directory, source
+Compose and `.env` paths, consistency mode, image inventory, volumes, bind
+mounts and every payload file. The source paths are provenance metadata for
+finding the original files; import does not access them. The image
 inventory records whether each image is embedded, available locally, expected
 from a registry or produced by a build. `checksums.sha256` covers all payload
 files and the manifest itself; it does not include itself, avoiding a recursive
@@ -369,3 +484,30 @@ The integration test performs export, checksum verification, intentional archive
 
 See [SMOKE-TEST.md](SMOKE-TEST.md) for the heavier PostgreSQL/Redis/Nginx
 deployment transfer scenario.
+
+The short runnable smoke test is:
+
+```bash
+./SMOKE-TEST.sh
+```
+
+It uses a temporary BusyBox Compose fixture and checks graceful stop, export,
+`verify`, target-side `preflight`, truncated-archive rejection, env redaction,
+encrypted secret handling, safe refusal to replace an existing volume without
+a snapshot, snapshot replacement, volume restoration and rollback after a
+Compose startup failure, health-check timeout, SIGTERM or a bounded output-write
+failure, including journal inspection.
+Run it on a disposable
+Docker host. The heavier database recovery procedure is documented
+in [SMOKE-TEST.md](SMOKE-TEST.md); the Russian version is
+[SMOKE-TEST.ru.md](SMOKE-TEST.ru.md).
+
+The layers have different purposes: `go test ./...` checks format and safety
+logic without Docker, the short smoke checks the normal operator path on a
+real daemon, and the heavy smoke checks database, health-check and multi-service
+recovery behavior. Unit tests alone do not establish Docker rollback or
+rootless/SELinux portability.
+
+The completed RH release-gate matrix and reproducible commands are documented
+in the [release-gate smoke evidence](SMOKE-TEST.md#release-gate-smoke-evidence)
+section.

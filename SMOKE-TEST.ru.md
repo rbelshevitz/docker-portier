@@ -4,7 +4,7 @@
 взяты официальные примеры Docker для Compose и именованных томов (named
 volumes); стенд дополнен PostgreSQL, Redis и Nginx. Это позволяет проверить
 данные базы, данные Redis в режиме append-only, bind mount, healthcheck и общую
-Compose-сеть.
+сеть Compose.
 
 Источники:
 
@@ -26,6 +26,87 @@ Compose-сеть.
 - манифест и SHA-256 проверяются до изменения Docker при `import`;
 - после импорта восстанавливаются сеть, зависимости и healthcheck;
 - на крупном payload работают сжатие и ограниченный параллелизм томов.
+
+## Доказательства release-gate smoke-тестов
+
+Проверки надёжности были выполнены на отдельном Docker-хосте под управлением
+RHEL 9. Его существующий rootful daemon и рабочие deployment’ы в тестах не
+использовались. Smoke-runner требовал явно указать Docker endpoint и отказывался
+работать с обычным `unix:///var/run/docker.sock`.
+
+| Профиль | Что проверялось | Результат |
+| --- | --- | --- |
+| Rootless Docker | Полный 34-шаговый smoke: export/import, шифрованный и обычный архивы, проверка checksum и отказ на truncated archive, исчерпание места и inode, SIGTERM recovery, snapshot и clone restore, rollback после health timeout, external bind safety, fault injection после восстановления каждого volume и journal inspection | Пройден |
+| SELinux | Тот же полный smoke на daemon, сообщающем SELinux security options; bind-mount и restore проверялись явно, автоматический relabeling не выполнялся | Пройден |
+| `userns-remap` | Тот же полный smoke на отдельном daemon с `--userns-remap=default`; проверялись UID/GID mapping и доступ non-root к bind mount. Архив с правами `0600` был корректно отклонён; затем временный входной файл сделали читаемым и проверили целевую inode boundary | Пройден |
+| Изолированный жизненный цикл daemon | Отдельный Engine со своими socket, data root и exec root был остановлен во время restore volume, перезапущен, после чего проверен import journal. Ресурсы, оставшиеся недоступными во время потери daemon, удалялись только после проверки journal | Пройден |
+
+Итог release gate: пройдены все четыре проверки. Тест жизненного цикла не
+останавливал, не перезапускал и не чистил ресурсы обычного Docker daemon
+оператора. Остальные пункты TODO относятся к последующей совместимости,
+аутентичности, политике секретов и recovery-функциям, а не к release blocker’ам.
+
+### Объём и ограничения результатов
+
+Эта матрица представляет собой короткий release-gate smoke на BusyBox.
+Тяжёлый сценарий восстановления PostgreSQL/Redis/Nginx мы также выполнили
+отдельно; он описан в этом документе, но не повторялся для каждого Docker
+security profile. Результаты не подтверждают совместимость с несколькими
+архитектурами: `linux/arm64` и смешанные image inventories требуют отдельной
+проверки на реальном arm64-хосте. Они также не являются сертификацией
+production deployment и не заменяют application-native backup/restore для баз
+данных.
+
+Воспроизводимые точки запуска:
+
+```bash
+PORTIER_SMOKE_DOCKER_HOST=unix:///run/user/1000/docker.sock \
+PORTIER_PORTABILITY_PROFILE=rootless ./SMOKE-TEST-RH-SAFE.sh
+
+PORTIER_SMOKE_DOCKER_HOST=unix:///run/user/1000/docker.sock \
+PORTIER_PORTABILITY_PROFILE=selinux ./SMOKE-TEST-RH-SAFE.sh
+
+PORTIER_SMOKE_DOCKER_HOST=unix:///var/run/docker-portier-userns.sock \
+PORTIER_PORTABILITY_PROFILE=userns-remap ./SMOKE-TEST-RH-SAFE.sh
+
+sudo env PORTIER_RUN_ISOLATED_DAEMON_SMOKE=1 \
+  PORTIER_SMOKE_BIN="$PWD/docker-portier" \
+  PORTIER_ISOLATED_IMAGE_TAR=/tmp/portier-busybox.tar \
+  ./SMOKE-TEST-ISOLATED-DAEMON.sh
+```
+
+Если на smoke-хосте нет Go, `PORTIER_SMOKE_BIN` указывает на готовый бинарник
+Linux/amd64, собранный на машине разработки. Скрипты используют временное имя
+проекта и проверяют коллизии перед созданием Docker-ресурсов.
+
+### Системная зависимость smoke-скрипта
+
+Сам бинарник Portier не требует системной команды `zstd`: сжатие и распаковка
+архивов выполняются через Go-библиотеку. Smoke-скрипты дополнительно используют
+`tar --zstd` для создания fixtures с ограничением ресурсов, поэтому до создания
+Docker-ресурсов проверяют наличие команды `zstd` и выводят команду установки для
+обнаруженного дистрибутива:
+
+| Семейство дистрибутивов | Команда установки |
+| --- | --- |
+| RHEL, Rocky, AlmaLinux, Fedora | `sudo dnf install -y zstd` |
+| Debian, Ubuntu | `sudo apt-get update && sudo apt-get install -y zstd` |
+| Alpine | `sudo apk add zstd` |
+
+Для короткой повторяемой проверки на небольшой BusyBox-фикстуре запустите
+`./SMOKE-TEST.sh` из корня репозитория. Он также проверяет target-side
+`preflight`, отказ на усечённом архиве, шифрование архива и секретов,
+безопасный отказ заменять существующий volume без snapshot, snapshot
+replacement, rollback после ошибки запуска Compose и чтение journal. Этот
+тест также проверяет rollback после health-check timeout и SIGTERM во время
+export, а также ограничение записи output-архива. Этот документ остаётся
+описанием тяжёлого сценария восстановления базы и многосервисного deployment.
+
+Release-gate сценарии запускаются отдельно: на временной машине выполните
+`PORTIER_RUN_ISOLATED_DAEMON_SMOKE=1 ./SMOKE-TEST-ISOLATED-DAEMON.sh` для
+проверки restart/loss отдельного Engine. На соответствующей подготовленной
+машине выполните `PORTIER_PORTABILITY_PROFILE=rootless ./SMOKE-TEST-PORTABILITY.sh`
+(или укажите профиль `userns-remap`/`selinux`).
 
 Стенд временный: тестовые файлы и большие данные в репозиторий не добавляются.
 
@@ -96,3 +177,8 @@ PostgreSQL вернул 100 000 строк, Redis — маркер, Nginx отд
 mount, а все три сервиса перешли в состояние `healthy`.
 
 Размеры зависят от хоста и не являются лимитами совместимости.
+
+Архив с внешними bind mount или external volumes намеренно вызывает safety
+stop. Команда выводит точные каталоги хоста или имена volumes, которые нужно
+подготовить вручную; она не создаёт угаданные точки монтирования и не
+подключает молча другой ресурс.
