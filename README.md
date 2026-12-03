@@ -54,6 +54,44 @@ In one sentence: Portier is a safe way to move one Docker Compose deployment
 between Linux hosts. It is not a backup platform, an orchestrator or a smarter
 `tar` command.
 
+## Q&A
+
+### If I already have `compose.yaml`, what does Portier add?
+
+Compose files describe the intended deployment: services, images, mounts and
+configuration. They do not normally contain the current contents of named
+volumes or bind-mounted data, locally available image layers, a verified
+archive manifest, or a rollback procedure for a partially failed restore.
+
+Portier moves the deployment together with its selected state:
+
+```text
+Compose files and configuration
++ selected images
++ named-volume and bind-mounted data
++ manifest and checksums
++ preflight, staged restore and rollback protection
+```
+
+The result is a portable, inspectable deployment bundle rather than a copy of
+the Compose YAML alone.
+
+### When do I not need Portier?
+
+If the project is stateless, every image is available from a registry, and no
+persistent data must move, copying the Compose files and running `docker
+compose up` may be sufficient. Portier is useful when the deployment's state
+must move with it and the restore must be verified and protected against
+partial failure.
+
+### Is Portier a database backup tool?
+
+No. Portier can capture database files as deployment data, but application-level
+consistency still requires a native database dump, a consistent snapshot or an
+explicit export hook. Portier provides the deployment transfer and restore
+safety around that data; it does not infer database transaction semantics from
+Docker.
+
 ## Quick start
 
 ```bash
