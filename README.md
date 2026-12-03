@@ -16,6 +16,25 @@ database-native dump, snapshot or explicit export hook.
 
 Русская документация: [README.ru.md](README.ru.md) · עברית: [README.he.md](README.he.md)
 
+## Practical niche
+
+Use Portier when a Compose deployment already works and you need to hand that
+deployment to another Docker host as one inspectable, verifiable bundle:
+
+- migrate a self-hosted application to a new server without rebuilding the
+  deployment by hand;
+- deliver an application to an air-gapped or registry-less environment;
+- promote a tested Compose deployment between staging and production hosts;
+- rehearse disaster recovery by deleting the disposable source and restoring
+  into a separate target;
+- preserve the Compose files, selected images, volumes, bind-mounted data and
+  deployment metadata together instead of moving them as unrelated files.
+
+Portier sits between a volume-only backup and a full backup platform. It keeps
+the deployment boundary explicit, verifies the archive before import and
+protects the target during rollback. It does not replace database-native
+backup, image scanning, monitoring or long-term incremental retention.
+
 ## Quick start
 
 ```bash
@@ -73,7 +92,10 @@ Compose file from `docker inspect`.
 values are preserved; secret-like values are redacted in plaintext archives.
 Use `--include-secrets` only with an encrypted archive, and prefer an
 interactive passphrase or protected `--passphrase-file`. Never pass passphrases
-on the command line.
+on the command line. Portier never generates or stores the passphrase: an
+operator supplies it at the prompt, or a CI secret manager supplies it through
+the protected file. The same passphrase is required for later `verify`,
+`inspect`, `preflight` and `import` operations.
 
 Application images are omitted by default. Use `--include-images` for an
 offline restore. The helper image `busybox:1.38.0` is always embedded or must
@@ -121,6 +143,7 @@ high-risk smoke. ARM64 runtime validation, transaction resume and recovery
 from Docker metadata remain deliberately deferred; see [TODO.md](TODO.md).
 
 For dependency and license information, see [Thirdparties.md](Thirdparties.md).
+For pipeline behavior, permissions and CI examples, see [CI.md](CI.md).
 
 ## Development
 

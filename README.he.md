@@ -28,6 +28,20 @@ English: [README.md](README.md) · Русский: [README.ru.md](README.ru.md).
 Portier אינו תחליף ל־Restic או Borg כמערכת גיבוי אינקרמנטלית לטווח ארוך. הוא
 מתמקד בהעברה ברורה ובשחזור מאומת של פריסת Compose אחת.
 
+## השימוש המעשי
+
+Portier מתאים כאשר פריסת Compose שכבר פועלת צריכה לעבור לשרת Docker אחר
+כחבילה אחת, ניתנת לבדיקה ולאימות:
+
+- העברת אפליקציה self-hosted לשרת חדש ללא הרכבה ידנית של הפריסה;
+- מסירת אפליקציה לסביבה מבודדת או ללא גישה ל־registry;
+- קידום פריסת Compose שנבדקה מ־staging ל־production;
+- תרגול disaster recovery באמצעות שחזור ליעד נפרד;
+- שמירת קובצי Compose, images, volumes, נתוני bind mounts ומטא־דאטה יחד.
+
+Portier אינו מחליף גיבוי native של מסד נתונים, סריקת images, ניטור או שמירה
+אינקרמנטלית ארוכת טווח.
+
 ## פקודות
 
 ```bash
@@ -136,11 +150,21 @@ docker load -i helper/busybox-arm64.tar
 ## הצפנה ומגבלות
 
 הצפנה אינה מופעלת כברירת מחדל. השתמשו ב־`--encrypt` וב־`--passphrase-file` עבור
-CI. קובצי `.env` נכללים רק עם `--include-secrets` ויש להתייחס לארכיון כזה כאל
-גיבוי של credentials.
+CI. קובצי `.env` נכללים כברירת מחדל. ערכים שנראים כמו secrets עוברים redaction
+בארכיון לא מוצפן. כדי לשמור ערכי secrets מדויקים יש להשתמש ב־`--include-secrets`
+וב־`--encrypt`; יש להתייחס לארכיון כזה כאל גיבוי של credentials.
+
+Portier אינו יוצר או שומר את הסיסמה. מפעיל מזין אותה באופן אינטראקטיבי, או
+מערכת הסודות של ה־CI מעבירה אותה דרך קובץ מוגן באמצעות `--passphrase-file`.
+אותה סיסמה נדרשת גם עבור פעולות `verify`, `inspect`, `preflight` ו־`import`
+מאוחרות יותר.
 
 רשתות ו־volumes חיצוניים אינם מוחלפים אוטומטית. יש להכין אותם בשרת היעד. נתונים
 שנכתבו רק ל־container writable layer אינם persistent data ניידים.
+
+יש להפעיל את Portier על השרת שמחזיק ב־Docker daemon ובמערכת הקבצים של הפרויקט.
+export דרך Docker context מרוחק נדחה, מפני שנתיבי bind mount מתייחסים לשרת
+אחר.
 
 מגבלות נוספות בנושא SELinux, הרשאות, storage drivers, mount propagation ו־
 databases מתוארות ב־[Limitations.md](Limitations.md).
@@ -169,3 +193,6 @@ Rev. 1](https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-34
 התרחיש הכבד עם PostgreSQL, Redis, Nginx, volumes ו־bind mount מתואר ב־
 [SMOKE-TEST.he.md](SMOKE-TEST.he.md). התיעוד המלא באנגלית נמצא ב־
 [SMOKE-TEST.md](SMOKE-TEST.md).
+
+הנחיות להפעלת Portier ב־CI/CD, כולל הרשאות, סודות וארטיפקטים, נמצאות ב־
+[CI.md](CI.md).

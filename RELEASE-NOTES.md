@@ -45,3 +45,6 @@
 Known follow-up work, including resume workflows, multi-architecture validation,
 expanded secret-file policy, authenticity signatures and runtime metadata
 recovery, remains tracked in `TODO.md`.
+
+CI/CD behavior, runner requirements and release-bundle workflow details are
+documented in `CI.md`.

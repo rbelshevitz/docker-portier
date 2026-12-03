@@ -29,6 +29,19 @@ SELinux and an isolated Docker-daemon loss/restart boundary.
 Current release gate: all four items passed on the prepared RH smoke host.
 Everything else below is follow-up work or a separate optional capability.
 
+## Recommended focus after 0.4
+
+The next trust-critical work is the secret-handling policy, not transaction
+resume. Complete the variable-level and file-level secret rules, encrypted
+round-trip coverage and diagnostics redaction before adding more recovery
+automation. Resume should wait until every journal transition has a validated
+idempotent recovery procedure.
+
+After the secret policy is complete, address archive authenticity with manifest
+signatures and a documented key distribution/rotation model. ARM64 runtime
+validation and Docker-metadata recovery remain separate compatibility and rescue
+tracks.
+
 The four completed release-gate items are:
 
 1. [x] Failure injection after each individual volume restore.
@@ -231,7 +244,7 @@ and must not send environment values to an external service.
 - [x] Add tests proving harmless env values can be archived without encryption
   while sensitive values require encryption or are excluded.
 - [ ] Add tests for encrypted round-trip restore of `.env` and secret payloads.
-- [ ] Document passphrase handling: never use command-line passphrases; use an
+- [x] Document passphrase handling: never use command-line passphrases; use an
   interactive prompt or protected CI secret/file.
 - [ ] Decide whether to support a deliberately unsafe escape hatch for
   air-gapped workflows. If added, require a long-form flag, print a warning,
