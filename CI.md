@@ -45,6 +45,11 @@ or application health checks, and should not be used as the database backup
 mechanism. Those concerns belong to the surrounding CI/CD and application
 tooling.
 
+The practical benefit in CI is a deployment artifact with explicit contents
+and a verification gate: the pipeline can promote the same Compose project,
+images and persistent data without rebuilding the migration procedure from
+shell fragments on every target host.
+
 ## Recommended pipeline
 
 Use separate jobs with least-privilege permissions:
@@ -221,6 +226,11 @@ journal until the recorded state and any remaining Docker resources have been
 reviewed. A failed export archive is not a valid artifact; publish only after
 `verify` succeeds.
 
+Journals provide an inspectable audit trail and a clear recovery boundary; they
+are intentionally not treated as proof that an interrupted transaction can be
+resumed safely. Automatic resume remains future work until every resource
+transition is demonstrably idempotent.
+
 ## Appendix: repository CI and release bundles
 
 This section describes Portier's own repository workflows, not the requirements
@@ -246,6 +256,11 @@ ARM64 Docker runtime validation; the latter requires a real ARM64 target.
 - It does not make a remote Docker context safe for host-specific bind mounts.
 - It does not authenticate archive origin; SHA-256 detects corruption, while
   manifest signatures remain future work.
+
+This distinction is intentional: the 0.4 reliability gate establishes strong
+integrity and rollback behavior for the supported deployment scope. It does
+not overstate that boundary as formal verification, publisher authentication,
+or an application-level database backup guarantee.
 
 See [FORMAT.md](FORMAT.md), [Limitations.md](Limitations.md),
 [SMOKE-TEST.md](SMOKE-TEST.md) and [TODO.md](TODO.md) for the archive contract,

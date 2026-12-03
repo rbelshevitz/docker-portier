@@ -35,6 +35,12 @@ the deployment boundary explicit, verifies the archive before import and
 protects the target during rollback. It does not replace database-native
 backup, image scanning, monitoring or long-term incremental retention.
 
+Its value is operational: the archive is inspectable, its contents are
+verified before mutation, and high-risk failure paths are exercised rather
+than left to an ad-hoc script. This is a migration and restore tool for a
+Compose deployment, not a claim that every application-level consistency
+property can be inferred from Docker alone.
+
 ## Positioning
 
 | Approach | Good at | What it does not provide |
@@ -154,6 +160,12 @@ its evidence and reproducible commands are in the smoke document.
 The current 0.4 gate passed all four prepared-host profiles and the 34-step
 high-risk smoke. ARM64 runtime validation, transaction resume and recovery
 from Docker metadata remain deliberately deferred; see [TODO.md](TODO.md).
+
+The reliability claims above are backed by automated tests, fault injection and
+prepared-host smoke evidence. They are not a formal proof of correctness, and
+archive checksums provide integrity against corruption rather than
+authentication of the publisher. Optional manifest signatures are tracked as
+future work.
 
 For dependency and license information, see [Thirdparties.md](Thirdparties.md).
 For pipeline behavior, permissions and CI examples, see [CI.md](CI.md).

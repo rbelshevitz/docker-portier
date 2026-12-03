@@ -32,6 +32,10 @@
   SIGTERM recovery, per-volume restore fault injection, image-load fault
   injection, snapshot/clone restore, external bind safety and pre-existing
   resource byte-preservation checks.
+- These results are engineering evidence from automated tests, fault injection
+  and prepared-host smoke profiles. They establish the documented reliability
+  behavior; they are not a formal proof, publisher-authentication mechanism or
+  replacement for application-native database backups.
 
 ### Compatibility
 
